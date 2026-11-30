@@ -87,6 +87,8 @@ export function getLdWebviewContent(parsed: ParsedLd, fileName: string): string 
   <input id="search" type="text" placeholder="Filter regions, sections, symbols...">
   <span class="right">
     <span class="muted" id="syncStatus"></span>
+    <button id="expandAllBtn" type="button">Expand All</button>
+    <button id="collapseAllBtn" type="button">Collapse All</button>
     <button id="toggleEditBtn" type="button">Enable Editing</button>
     <button id="openRawBtn" type="button">Edit Raw Text</button>
   </span>
@@ -97,6 +99,7 @@ export function getLdWebviewContent(parsed: ParsedLd, fileName: string): string 
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
 let DATA = ${payload};
 let editMode = false;
+let collapsed = { regions: false, sections: false, symbols: false, asserts: false };
 const titleEl = document.getElementById('title');
 const entryWrap = document.getElementById('entryWrap');
 const searchEl = document.getElementById('search');
@@ -129,8 +132,10 @@ function render() {
   let html = '';
 
   const regions = DATA.regions.map((r, idx) => ({ r, idx })).filter(({ r }) => !q || r.name.toLowerCase().includes(q));
-  html += '<div class="section-bar"><h3>Memory Regions (' + regions.length + ')</h3>' +
-    (editMode ? '<button class="primary" id="addRegBtn" type="button">+ Add Region</button>' : '') + '</div><div class="cards">';
+  html += '<div class="section-bar"><button data-toggleblk="regions" type="button">' + (collapsed.regions ? '&#9656; ' : '&#9662; ') + 'Memory Regions (' + regions.length + ')</button>' +
+    (editMode ? '<button class="primary" id="addRegBtn" type="button">+ Add Region</button>' : '') + '</div>';
+  if (!collapsed.regions) {
+    html += '<div class="cards">';
   for (const { r, idx } of regions) {
     if (!editMode) {
       html += '<div class="card">' +
@@ -152,14 +157,16 @@ function render() {
     }
   }
   html += '</div>';
+  }
 
   const secs = DATA.sections.map((s, idx) => ({ s, idx })).filter(({ s }) =>
     !q || s.name.toLowerCase().includes(q) || s.vmaRegion.toLowerCase().includes(q) ||
     s.lmaRegion.toLowerCase().includes(q) || s.inputs.some(x => x.toLowerCase().includes(q)) ||
     s.symbols.some(x => x.toLowerCase().includes(q))
   );
-  html += '<div class="section-bar"><h3>Output Sections (' + secs.length + ')</h3>' +
+  html += '<div class="section-bar"><button data-toggleblk="sections" type="button">' + (collapsed.sections ? '&#9656; ' : '&#9662; ') + 'Output Sections (' + secs.length + ')</button>' +
     (editMode ? '<button class="primary" id="addSecBtn" type="button">+ Add Section</button>' : '') + '</div>';
+  if (!collapsed.sections) {
   html += '<table><thead><tr><th style="width:150px;">Section</th><th style="width:85px;">Flags</th><th style="width:100px;">VMA (&gt;)</th><th style="width:100px;">LMA (AT&gt;)</th><th>Input Patterns</th><th style="width:180px;">Symbols</th>' + (editMode ? '<th style="width:36px;"></th>' : '') + '</tr></thead><tbody>';
   for (const { s, idx } of secs) {
     if (!editMode) {
@@ -186,10 +193,12 @@ function render() {
     }
   }
   html += '</tbody></table>';
+  }
 
   const syms = DATA.symbols.map((s, idx) => ({ s, idx })).filter(({ s }) => !q || s.name.toLowerCase().includes(q) || s.expr.toLowerCase().includes(q));
-  html += '<div class="section-bar"><h3>Top-Level Symbols (' + syms.length + ')</h3>' +
+  html += '<div class="section-bar"><button data-toggleblk="symbols" type="button">' + (collapsed.symbols ? '&#9656; ' : '&#9662; ') + 'Top-Level Symbols (' + syms.length + ')</button>' +
     (editMode ? '<button class="primary" id="addSymBtn" type="button">+ Add Symbol</button>' : '') + '</div>';
+  if (!collapsed.symbols) {
   html += '<table><thead><tr><th style="width:200px;">Symbol</th><th style="width:110px;">Kind</th><th>Expression</th>' + (editMode ? '<th style="width:36px;"></th>' : '') + '</tr></thead><tbody>';
   for (const { s, idx } of syms) {
     if (!editMode) {
@@ -204,12 +213,13 @@ function render() {
     }
   }
   html += '</tbody></table>';
+  }
 
   const asserts = DATA.asserts.map((a, idx) => ({ a, idx }));
   if (asserts.length || editMode) {
-    html += '<div class="section-bar"><h3>Assertions (' + asserts.length + ')</h3>' +
+    html += '<div class="section-bar"><button data-toggleblk="asserts" type="button">' + (collapsed.asserts ? '&#9656; ' : '&#9662; ') + 'Assertions (' + asserts.length + ')</button>' +
       (editMode ? '<button class="primary" id="addAssertBtn" type="button">+ Add Assert</button>' : '') + '</div>';
-    if (asserts.length) {
+    if (asserts.length && !collapsed.asserts) {
       html += '<table><thead><tr><th>Condition</th><th>Message</th>' + (editMode ? '<th style="width:36px;"></th>' : '') + '</tr></thead><tbody>';
       for (const { a, idx } of asserts) {
         if (!editMode) {
@@ -264,7 +274,22 @@ contentEl.addEventListener('change', (e) => {
   }
 });
 
+document.getElementById('expandAllBtn').addEventListener('click', () => {
+  collapsed = { regions: false, sections: false, symbols: false, asserts: false };
+  render();
+});
+document.getElementById('collapseAllBtn').addEventListener('click', () => {
+  collapsed = { regions: true, sections: true, symbols: true, asserts: true };
+  render();
+});
 contentEl.addEventListener('click', (e) => {
+  const tb = e.target.closest('[data-toggleblk]');
+  if (tb) {
+    const k = tb.dataset.toggleblk;
+    collapsed[k] = !collapsed[k];
+    render();
+    return;
+  }
   const t = e.target;
   if (t.id === 'addRegBtn') {
     DATA.regions.push({ name: 'REGION_' + (DATA.regions.length + 1), attributes: 'rx', originRaw: '0x00000000', lengthRaw: '64K' });
