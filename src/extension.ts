@@ -172,6 +172,8 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'openRaw') {
         await vscode.commands.executeCommand('vscode.openWith', document.uri, 'default');
+      } else if (msg.type === 'copy' && typeof msg.text === 'string') {
+        await vscode.env.clipboard.writeText(msg.text);
       } else if (msg.type === 'applyData' && msg.data) {
         const nextText = serializeLinkerScript(msg.data);
         const edit = new vscode.WorkspaceEdit();

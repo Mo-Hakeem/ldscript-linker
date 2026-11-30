@@ -2,7 +2,7 @@
   "name": "linkmap-ld",
   "displayName": "LinkMap — GNU Linker Script",
   "description": "Syntax highlighting, outline symbols, size hover, snippets, and formatting config for GNU Linker Scripts (.ld, .lds).",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "MohamedHakeem",
   "license": "MIT",
   "icon": "icon.png",
@@ -36,7 +36,9 @@
         "selector": [
           { "filenamePattern": "*.ld" },
           { "filenamePattern": "*.lds" },
-          { "filenamePattern": "*.ldscript" }
+          { "filenamePattern": "*.ldscript" },
+          { "filenamePattern": "*.sct" },
+          { "filenamePattern": "*.icf" }
         ],
         "priority": "option"
       }
@@ -52,7 +54,7 @@
       "editor/title": [
         {
           "command": "ldscript.openAnalyzer",
-          "when": "resourceLangId == ld",
+          "when": "resourceExtname =~ /^\\.(ld|lds|ldscript|sct|icf)$/",
           "group": "navigation"
         }
       ]

@@ -78,6 +78,20 @@ export function getLdWebviewContent(parsed: ParsedLd, fileName: string): string 
   td textarea { min-height: 44px; resize: vertical; }
   .sec-name { color: var(--vscode-symbolIcon-structForeground, #c586c0); font-weight: 600; }
   .muted { color: var(--vscode-descriptionForeground, #888); }
+  .copyable { cursor: pointer; }
+  .copyable:hover { text-decoration: underline; }
+  .warn-banner {
+    background: rgba(248, 81, 73, 0.14); border: 1px solid rgba(248, 81, 73, 0.45);
+    color: #f48771; padding: 6px 10px; border-radius: 4px; margin-bottom: 10px;
+  }
+  #toast {
+    position: fixed; bottom: 18px; right: 18px; padding: 4px 10px;
+    background: var(--vscode-notifications-background, #333);
+    color: var(--vscode-notifications-foreground, #fff);
+    border: 1px solid var(--vscode-focusBorder, #007fd4);
+    border-radius: 3px; font-size: 11px; opacity: 0; pointer-events: none; transition: opacity 0.15s;
+  }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
@@ -94,6 +108,7 @@ export function getLdWebviewContent(parsed: ParsedLd, fileName: string): string 
   </span>
 </div>
 <div id="content"></div>
+<div id="toast"></div>
 
 <script>
 const vscode = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : null;
@@ -106,6 +121,19 @@ const searchEl = document.getElementById('search');
 const contentEl = document.getElementById('content');
 const syncStatusEl = document.getElementById('syncStatus');
 const toggleEditBtn = document.getElementById('toggleEditBtn');
+const toastEl = document.getElementById('toast');
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toastEl.classList.remove('show'), 1400);
+}
+
+function copyText(text) {
+  if (vscode) vscode.postMessage({ type: 'copy', text });
+  showToast('Copied ' + text);
+}
 
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -131,6 +159,21 @@ function render() {
   const q = searchEl.value.trim().toLowerCase();
   let html = '';
 
+  // Overlap check across MEMORY regions
+  const numRegs = DATA.regions
+    .filter(r => r.origin !== undefined && r.length !== undefined && r.length > 0)
+    .map(r => ({ name: r.name, start: r.origin, end: r.origin + r.length }))
+    .sort((a, b) => a.start - b.start);
+  const overlaps = [];
+  for (let i = 1; i < numRegs.length; i++) {
+    if (numRegs[i].start < numRegs[i - 1].end) {
+      overlaps.push(numRegs[i - 1].name + ' overlaps ' + numRegs[i].name);
+    }
+  }
+  if (overlaps.length) {
+    html += '<div class="warn-banner mono">Memory Overlap Detected: ' + esc(overlaps.join('; ')) + '</div>';
+  }
+
   const regions = DATA.regions.map((r, idx) => ({ r, idx })).filter(({ r }) => !q || r.name.toLowerCase().includes(q));
   html += '<div class="section-bar"><button data-toggleblk="regions" type="button">' + (collapsed.regions ? '&#9656; ' : '&#9662; ') + 'Memory Regions (' + regions.length + ')</button>' +
     (editMode ? '<button class="primary" id="addRegBtn" type="button">+ Add Region</button>' : '') + '</div>';
@@ -141,7 +184,7 @@ function render() {
       html += '<div class="card">' +
         '<div class="card-head"><span class="sec-name mono" style="font-size:13px;">' + esc(r.name) + '</span>' +
         '<span class="muted mono">' + esc(r.attributes || '-') + '</span></div>' +
-        '<div class="muted mono">Origin: <span style="color:var(--vscode-textLink-foreground,#569cd6);">' + esc(r.originRaw) + '</span></div>' +
+        '<div class="muted mono">Origin: <span class="copyable" data-copy="' + esc(r.originRaw) + '" style="color:var(--vscode-textLink-foreground,#569cd6);">' + esc(r.originRaw) + '</span></div>' +
         '<div class="muted mono">Length: ' + esc(r.lengthRaw) + '</div>' +
       '</div>';
     } else {
@@ -283,6 +326,11 @@ document.getElementById('collapseAllBtn').addEventListener('click', () => {
   render();
 });
 contentEl.addEventListener('click', (e) => {
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    copyText(cp.dataset.copy);
+    return;
+  }
   const tb = e.target.closest('[data-toggleblk]');
   if (tb) {
     const k = tb.dataset.toggleblk;

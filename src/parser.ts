@@ -56,8 +56,108 @@ function stripBlockAndLineComments(text: string): string {
     .replace(/\/\/.*$/gm, '');
 }
 
+function parseKeilScatter(clean: string): ParsedLd {
+  const regions: LdMemoryRegion[] = [];
+  const sections: LdOutputSection[] = [];
+  const lines = clean.split(/\r?\n/);
+  let currentLoad = '';
+  let currentSec: LdOutputSection | null = null;
+  let depth = 0;
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const openB = (trimmed.match(/\{/g) || []).length;
+    const closeB = (trimmed.match(/\}/g) || []).length;
+
+    if (depth === 0) {
+      const lrM = /^(\S+)\s+(0x[0-9a-fA-F]+)\s+(0x[0-9a-fA-F]+|[0-9]+[KkMmGg]?)/.exec(trimmed);
+      if (lrM) {
+        currentLoad = lrM[1];
+        regions.push({
+          name: lrM[1],
+          attributes: 'LR',
+          originRaw: lrM[2],
+          origin: evalSizeLiteral(lrM[2]),
+          lengthRaw: lrM[3],
+          length: evalSizeLiteral(lrM[3]),
+        });
+      }
+    } else if (depth === 1) {
+      const erM = /^(\S+)\s+(0x[0-9a-fA-F]+|\+[0-9xXa-fA-F]+)\s*(?:(EMPTY|FIXED|ZEROPAD|UNINIT|OVERLAY|ALIGN\s+\S+)\s*)?(0x[0-9a-fA-F]+|[0-9]+[KkMmGg]?)?/.exec(trimmed);
+      if (erM && !trimmed.startsWith('}')) {
+        currentSec = {
+          name: erM[1],
+          flags: erM[3] ? erM[3].trim() : '',
+          vmaRegion: erM[2],
+          lmaRegion: currentLoad,
+          inputs: [],
+          symbols: [],
+        };
+        sections.push(currentSec);
+      }
+    } else if (depth >= 2 && currentSec && !trimmed.startsWith('}')) {
+      currentSec.inputs.push(trimmed);
+    }
+    depth = Math.max(0, depth + openB - closeB);
+    if (closeB > 0 && depth <= 1) currentSec = null;
+  }
+  return { regions, sections, symbols: [], asserts: [] };
+}
+
+function parseIarIcf(clean: string): ParsedLd {
+  const regions: LdMemoryRegion[] = [];
+  const sections: LdOutputSection[] = [];
+  const symbols: LdSymbolDef[] = [];
+  const lines = clean.split(/\r?\n/);
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const regM = /^define\s+region\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*mem:\[from\s+(0x[0-9a-fA-F']+)\s+(?:to\s+(0x[0-9a-fA-F']+)|size\s+(0x[0-9a-fA-F']+|[0-9]+[KkMmGg]?))\]/i.exec(trimmed);
+    if (regM) {
+      const orgStr = regM[2].replace(/'/g, '');
+      const org = evalSizeLiteral(orgStr);
+      let lenRaw = regM[4] ? regM[4].replace(/'/g, '') : '';
+      let len = lenRaw ? evalSizeLiteral(lenRaw) : undefined;
+      if (!len && regM[3] && org !== undefined) {
+        const end = evalSizeLiteral(regM[3].replace(/'/g, ''));
+        if (end !== undefined && end >= org) {
+          len = end - org + 1;
+          lenRaw = '0x' + len.toString(16).toUpperCase();
+        }
+      }
+      regions.push({ name: regM[1], attributes: '', originRaw: orgStr, origin: org, lengthRaw: lenRaw || (regM[3] || ''), length: len });
+      continue;
+    }
+    const symM = /^define\s+symbol\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;]+);/.exec(trimmed);
+    if (symM) {
+      symbols.push({ name: symM[1], expr: symM[2].trim(), provide: false });
+      continue;
+    }
+    const placeM = /^place\s+(?:in|at)\s+([A-Za-z0-9_]+|0x[0-9a-fA-F']+)\s*\{\s*([^}]+)\s*\}/i.exec(trimmed);
+    if (placeM) {
+      sections.push({
+        name: placeM[2].trim(),
+        flags: '',
+        vmaRegion: placeM[1],
+        lmaRegion: '',
+        inputs: [placeM[2].trim()],
+        symbols: [],
+      });
+    }
+  }
+  return { regions, sections, symbols, asserts: [] };
+}
+
 export function parseLinkerScript(text: string): ParsedLd {
   const clean = stripBlockAndLineComments(text);
+  if (/define\s+(?:symbol|region|memory)\b/i.test(clean) && /\bplace\s+(?:in|at)\b/i.test(clean)) {
+    return parseIarIcf(clean);
+  }
+  if (/^\s*LR_\w+\s+0x[0-9a-fA-F]+/m.test(clean) && !/\bMEMORY\b/.test(clean)) {
+    return parseKeilScatter(clean);
+  }
   const lines = clean.split(/\r?\n/);
 
   let entry: string | undefined;
