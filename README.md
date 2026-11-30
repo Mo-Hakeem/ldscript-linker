@@ -1,5 +1,7 @@
 # LinkMap — GNU Linker Script
 
+![LinkMap Preview](https://raw.githubusercontent.com/Mo-Hakeem/ldscript-linker/main/screenshots/preview.png)
+
 Syntax highlighting, outline navigation, smart size hover, snippets, and an interactive **Read-Only / Editable Linker Script Analyzer** for **GNU LD** (`.ld`, `.lds`, `.ldscript`), **Keil Scatter** (`.sct`), and **IAR Linker Config** (`.icf`) files.
 
 ---
