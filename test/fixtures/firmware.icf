@@ -1,0 +1,91 @@
+define region RAM = mem:[from 0x20000000 to 0x2003ffff];
+define region ROM = mem:[from 0x08000000 to 0x0803ffff];
+define region CCMRAM = mem:[from 0x10000000 size 0x10000];
+
+define block RAM
+{
+  section `.data00` { readwrite }
+  section `.data01` { readwrite }
+  section `.data02` { readwrite }
+  section `.data03` { readwrite }
+  section `.data04` { readwrite }
+  section `.data05` { readwrite }
+  section `.data06` { readwrite }
+  section `.data07` { readwrite }
+  section `.data08` { readwrite }
+  section `.data09` { readwrite }
+  section `.data10` { readwrite }
+  section `.data11` { readwrite }
+  section `.data12` { readwrite }
+  section `.data13` { readwrite }
+  section `.data14` { readwrite }
+  section `.data15` { readwrite }
+  section `.bss00` { readwrite, zeroinit }
+  section `.bss01` { readwrite, zeroinit }
+  section `.bss02` { readwrite, zeroinit }
+  section `.bss03` { readwrite, zeroinit }
+  section `.bss04` { readwrite, zeroinit }
+  section `.bss05` { readwrite, zeroinit }
+  section `.bss06` { readwrite, zeroinit }
+  section `.bss07` { readwrite, zeroinit }
+  section `.bss08` { readwrite, zeroinit }
+  section `.bss09` { readwrite, zeroinit }
+  section `.bss10` { readwrite, zeroinit }
+  section `.bss11` { readwrite, zeroinit }
+  section `.noinit` { readwrite, noroot }
+  section `.stack` { readwrite, zeroinit }
+}
+
+define block ROM
+{
+  section `.text00` { code }
+  section `.text01` { code }
+  section `.text02` { code }
+  section `.text03` { code }
+  section `.text04` { code }
+  section `.text05` { code }
+  section `.text06` { code }
+  section `.text07` { code }
+  section `.text08` { code }
+  section `.text09` { code }
+  section `.text10` { code }
+  section `.text11` { code }
+  section `.text12` { code }
+  section `.text13` { code }
+  section `.text14` { code }
+  section `.text15` { code }
+  section `.text16` { code }
+  section `.text17` { code }
+  section `.text18` { code }
+  section `.text19` { code }
+  section `.rodata00` { readonly }
+  section `.rodata01` { readonly }
+  section `.rodata02` { readonly }
+  section `.rodata03` { readonly }
+  section `.rodata04` { readonly }
+  section `.rodata05` { readonly }
+  section `.rodata06` { readonly }
+  section `.rodata07` { readonly }
+  section `.rodata08` { readonly }
+  section `.rodata09` { readonly }
+}
+
+define block CCMRAM
+{
+  section `.ccmram` { readwrite }
+}
+
+place in ROM
+{
+  block ROM
+}
+
+place in RAM
+{
+  block RAM
+}
+
+place in CCMRAM
+{
+  block CCMRAM
+}
