@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { parseLinkerScript, serializeLinkerScript } from './parser';
+import { parseLinkerScript } from './parser';
 import { getLdWebviewContent } from './webview';
 
 const KEYWORD_DOCS: Record<string, string> = {
@@ -164,9 +164,8 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
     webviewPanel.webview.options = { enableScripts: true };
     const baseName = path.basename(document.uri.fsPath) || document.uri.fsPath;
 
-    let ignoreNextChange = false;
     const initialParsed = parseLinkerScript(document.getText());
-    webviewPanel.webview.html = getLdWebviewContent(initialParsed, baseName);
+    webviewPanel.webview.html = getLdWebviewContent(initialParsed, baseName, false);
 
     const msgSub = webviewPanel.webview.onDidReceiveMessage(async (msg) => {
       if (!msg || typeof msg !== 'object') return;
@@ -174,25 +173,11 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
         await vscode.commands.executeCommand('vscode.openWith', document.uri, 'default');
       } else if (msg.type === 'copy' && typeof msg.text === 'string') {
         await vscode.env.clipboard.writeText(msg.text);
-      } else if (msg.type === 'applyData' && msg.data) {
-        const nextText = serializeLinkerScript(msg.data);
-        const edit = new vscode.WorkspaceEdit();
-        const fullRange = new vscode.Range(
-          document.positionAt(0),
-          document.positionAt(document.getText().length)
-        );
-        edit.replace(document.uri, fullRange, nextText);
-        ignoreNextChange = true;
-        await vscode.workspace.applyEdit(edit);
       }
     });
 
     const changeSub = vscode.workspace.onDidChangeTextDocument((e) => {
       if (e.document.uri.toString() !== document.uri.toString()) return;
-      if (ignoreNextChange) {
-        ignoreNextChange = false;
-        return;
-      }
       const parsed = parseLinkerScript(document.getText());
       void webviewPanel.webview.postMessage({
         type: 'update',

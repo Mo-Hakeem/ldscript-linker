@@ -8,9 +8,9 @@ Syntax highlighting, outline navigation, smart size hover, snippets, and an inte
 
 ## Why LinkMap?
 
-Reading or editing linker scripts by hand is error-prone. **LinkMap** gives you both a full-featured text editor experience and a one-click visual analyzer:
+Reading linker scripts by hand is error-prone. **LinkMap** gives you a full-featured text editor experience plus a safe visual analyzer:
 
-- **Safe by Default** — the visual Analyzer opens in **Read-Only** mode so accidental clicks never modify your linker script. Click **Enable Editing** when you want to edit regions, sections, or symbols visually (with native `Ctrl+S` save and `Ctrl+Z` undo/redo).
+- **Safe by Default** — the visual Analyzer is **Read-Only** so accidental clicks never modify your linker script. Use **Edit Raw Text** for normal editing; structured write-back will return only after lossless, format-aware serialization is implemented.
 - **Memory Overlap Detection** — automatically flags overlapping `MEMORY` regions so Flash/RAM conflicts are caught immediately.
 
 ---
@@ -20,7 +20,7 @@ Reading or editing linker scripts by hand is error-prone. **LinkMap** gives you 
 ### Visual Linker Script Analyzer *(Click the graph icon in the editor title bar)*
 - **Memory Regions** — cards showing attributes (`rx`, `rwx`, `rw`), `ORIGIN` (click to copy), and `LENGTH`.
 - **Output Sections** — table of sections, flags (`NOLOAD`), `>` VMA region, `AT>` LMA region, input patterns, and defined symbols.
-- **Top-Level Symbols & Assertions** — view/edit `ASSIGN` / `PROVIDE` symbols and `ASSERT(...)` checks.
+- **Top-Level Symbols & Assertions** — view `ASSIGN` / `PROVIDE` symbols and `ASSERT(...)` checks.
 - **Collapse / Expand All** — collapse individual blocks (`Memory Regions`, `Output Sections`, `Top-Level Symbols`, `Assertions`) or use **Expand All / Collapse All**.
 - **Multi-Toolchain** — supports **GNU LD** (`.ld`, `.lds`, `.ldscript`), **Keil Scatter** (`.sct`), and **IAR Linker Config** (`.icf`).
 

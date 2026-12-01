@@ -71,7 +71,7 @@ function parseKeilScatter(clean: string): ParsedLd {
     const closeB = (trimmed.match(/\}/g) || []).length;
 
     if (depth === 0) {
-      const lrM = /^(\S+)\s+(0x[0-9a-fA-F]+)\s+(0x[0-9a-fA-F]+|[0-9]+[KkMmGg]?)/.exec(trimmed);
+      const lrM = /^(\S+)\s+(0x[0-9a-fA-F]+)\s*(?:(0x[0-9a-fA-F]+|[0-9]+[KkMmGg]?)\s*)?\{?/.exec(trimmed);
       if (lrM) {
         currentLoad = lrM[1];
         regions.push({
@@ -79,17 +79,17 @@ function parseKeilScatter(clean: string): ParsedLd {
           attributes: 'LR',
           originRaw: lrM[2],
           origin: evalSizeLiteral(lrM[2]),
-          lengthRaw: lrM[3],
-          length: evalSizeLiteral(lrM[3]),
+          lengthRaw: lrM[3] || '',
+          length: lrM[3] ? evalSizeLiteral(lrM[3]) : undefined,
         });
       }
     } else if (depth === 1) {
-      const erM = /^(\S+)\s+(0x[0-9a-fA-F]+|\+[0-9xXa-fA-F]+)\s*(?:(EMPTY|FIXED|ZEROPAD|UNINIT|OVERLAY|ALIGN\s+\S+)\s*)?(0x[0-9a-fA-F]+|[0-9]+[KkMmGg]?)?/.exec(trimmed);
+      const erM = /^(\S+)\s+(0x[0-9a-fA-F]+|\+0x[0-9a-fA-F]+|\+[0-9xXa-fA-F]+)\s*(?:(EMPTY|FIXED|ZEROPAD|UNINIT|OVERLAY|ALIGN\s+\S+)\s*)?(0x[0-9a-fA-F]+|[0-9]+[KkMmGg]?)?/.exec(trimmed);
       if (erM && !trimmed.startsWith('}')) {
         currentSec = {
           name: erM[1],
           flags: erM[3] ? erM[3].trim() : '',
-          vmaRegion: erM[2],
+          vmaRegion: currentLoad,
           lmaRegion: currentLoad,
           inputs: [],
           symbols: [],
@@ -101,6 +101,7 @@ function parseKeilScatter(clean: string): ParsedLd {
     }
     depth = Math.max(0, depth + openB - closeB);
     if (closeB > 0 && depth <= 1) currentSec = null;
+    if (depth === 0) currentLoad = '';
   }
   return { regions, sections, symbols: [], asserts: [] };
 }
@@ -133,26 +134,34 @@ function parseIarIcf(clean: string): ParsedLd {
     const symM = /^define\s+symbol\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;]+);/.exec(trimmed);
     if (symM) {
       symbols.push({ name: symM[1], expr: symM[2].trim(), provide: false });
-      continue;
-    }
-    const placeM = /^place\s+(?:in|at)\s+([A-Za-z0-9_]+|0x[0-9a-fA-F']+)\s*\{\s*([^}]+)\s*\}/i.exec(trimmed);
-    if (placeM) {
-      sections.push({
-        name: placeM[2].trim(),
-        flags: '',
-        vmaRegion: placeM[1],
-        lmaRegion: '',
-        inputs: [placeM[2].trim()],
-        symbols: [],
-      });
     }
   }
+
+  const blockRe = /define\s+block\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\n\}/gi;
+  let bm: RegExpExecArray | null;
+  while ((bm = blockRe.exec(clean)) !== null) {
+    const inputs: string[] = [];
+    const secRe = /section\s+[`'"]?([^\s`'"]+)[`'"]?/g;
+    let sm: RegExpExecArray | null;
+    while ((sm = secRe.exec(bm[2])) !== null) inputs.push(sm[1]);
+    sections.push({ name: bm[1], flags: '', vmaRegion: '', lmaRegion: '', inputs, symbols: [] });
+  }
+
+  const placeRe = /place\s+(?:in|at)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\n\}/gi;
+  while ((bm = placeRe.exec(clean)) !== null) {
+    const inputs: string[] = [];
+    const itemRe = /(?:block|section)\s+[`'"]?([^\s`'"]+)[`'"]?/g;
+    let sm: RegExpExecArray | null;
+    while ((sm = itemRe.exec(bm[2])) !== null) inputs.push(sm[1]);
+    sections.push({ name: 'place in ' + bm[1], flags: '', vmaRegion: bm[1], lmaRegion: '', inputs, symbols: [] });
+  }
+
   return { regions, sections, symbols, asserts: [] };
 }
 
 export function parseLinkerScript(text: string): ParsedLd {
   const clean = stripBlockAndLineComments(text);
-  if (/define\s+(?:symbol|region|memory)\b/i.test(clean) && /\bplace\s+(?:in|at)\b/i.test(clean)) {
+  if (/define\s+(?:symbol|region|memory|block)\b/i.test(clean) && /\bplace\s+(?:in|at)\b/i.test(clean)) {
     return parseIarIcf(clean);
   }
   if (/^\s*LR_\w+\s+0x[0-9a-fA-F]+/m.test(clean) && !/\bMEMORY\b/.test(clean)) {

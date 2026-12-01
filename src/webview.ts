@@ -1,6 +1,6 @@
 import { ParsedLd } from './parser';
 
-export function getLdWebviewContent(parsed: ParsedLd, fileName: string): string {
+export function getLdWebviewContent(parsed: ParsedLd, fileName: string, editable = true): string {
   const payload = JSON.stringify({ fileName, ...parsed }).replace(/<\//g, '<\\/');
 
   return `<!DOCTYPE html>
@@ -103,7 +103,7 @@ export function getLdWebviewContent(parsed: ParsedLd, fileName: string): string 
     <span class="muted" id="syncStatus"></span>
     <button id="expandAllBtn" type="button">Expand All</button>
     <button id="collapseAllBtn" type="button">Collapse All</button>
-    <button id="toggleEditBtn" type="button">Enable Editing</button>
+    ${editable ? '<button id="toggleEditBtn" type="button">Enable Editing</button>' : '<span class="muted">Read-only analyzer</span>'}
     <button id="openRawBtn" type="button">Edit Raw Text</button>
   </span>
 </div>
@@ -282,12 +282,14 @@ function render() {
   contentEl.innerHTML = html;
 }
 
-toggleEditBtn.addEventListener('click', () => {
-  editMode = !editMode;
-  toggleEditBtn.textContent = editMode ? 'Lock (Read-Only)' : 'Enable Editing';
-  toggleEditBtn.classList.toggle('primary', editMode);
-  render();
-});
+if (toggleEditBtn) {
+  toggleEditBtn.addEventListener('click', () => {
+    editMode = !editMode;
+    toggleEditBtn.textContent = editMode ? 'Lock (Read-Only)' : 'Enable Editing';
+    toggleEditBtn.classList.toggle('primary', editMode);
+    render();
+  });
+}
 
 contentEl.addEventListener('change', (e) => {
   const t = e.target;
