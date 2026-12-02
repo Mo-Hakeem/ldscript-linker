@@ -70,7 +70,9 @@
         "extensions": [
           ".ld",
           ".lds",
-          ".ldscript"
+          ".ldscript",
+          ".sct",
+          ".icf"
         ],
         "configuration": "./language-configuration.json"
       }
