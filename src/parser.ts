@@ -37,17 +37,64 @@ export interface ParsedLd {
 
 function evalSizeLiteral(raw: string): number | undefined {
   const s = raw.trim();
-  const m = /^(0x[0-9a-fA-F]+|0b[01]+|[0-9]+)\s*([KkMmGg])?$/.exec(s);
-  if (!m) return undefined;
-  const baseStr = m[1].toLowerCase();
-  const base = baseStr.startsWith('0x')
-    ? parseInt(baseStr, 16)
-    : baseStr.startsWith('0b')
-      ? parseInt(baseStr.slice(2), 2)
-      : parseInt(baseStr, 10);
-  if (!Number.isFinite(base)) return undefined;
-  const mult = m[2] ? ({ k: 1024, m: 1048576, g: 1073741824 }[m[2].toLowerCase()] ?? 1) : 1;
-  return base * mult;
+  if (!s) return undefined;
+  let i = 0;
+  const skip = () => { while (i < s.length && /\s/.test(s[i])) i++; };
+  const mult = (c: string) => ({ k: 1024, m: 1048576, g: 1073741824 }[c.toLowerCase()] ?? 1);
+
+  function parsePrimary(): number | undefined {
+    skip();
+    let sign = 1;
+    while (i < s.length && (s[i] === '+' || s[i] === '-')) { if (s[i] === '-') sign *= -1; i++; skip(); }
+    let base: number | undefined;
+    if (s[i] === '(') {
+      i++;
+      base = parseExpr();
+      skip();
+      if (s[i] !== ')') return undefined;
+      i++;
+    } else {
+      const m = /^(0x[0-9a-fA-F]+|0b[01]+|\d+(?:\.\d+)?)/.exec(s.slice(i));
+      if (!m) return undefined;
+      i += m[0].length;
+      const str = m[0].toLowerCase();
+      base = str.startsWith('0x') ? parseInt(str, 16) : str.startsWith('0b') ? parseInt(str.slice(2), 2) : parseFloat(str);
+    }
+    skip();
+    if (i < s.length && /[KkMmGg]/.test(s[i])) { base = (base ?? 0) * mult(s[i]); i++; }
+    return base === undefined ? undefined : base * sign;
+  }
+  function parseTerm(): number | undefined {
+    let v = parsePrimary();
+    if (v === undefined) return undefined;
+    for (;;) {
+      skip();
+      const op = s[i];
+      if (op !== '*' && op !== '/') break;
+      i++;
+      const r = parsePrimary();
+      if (r === undefined || (op === '/' && r === 0)) return undefined;
+      v = op === '*' ? v * r : v / r;
+    }
+    return v;
+  }
+  function parseExpr(): number | undefined {
+    let v = parseTerm();
+    if (v === undefined) return undefined;
+    for (;;) {
+      skip();
+      const op = s[i];
+      if (op !== '+' && op !== '-') break;
+      i++;
+      const r = parseTerm();
+      if (r === undefined) return undefined;
+      v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  }
+  const val = parseExpr();
+  skip();
+  return i === s.length && val !== undefined && Number.isFinite(val) ? val : undefined;
 }
 
 function stripBlockAndLineComments(text: string): string {
@@ -137,23 +184,40 @@ function parseIarIcf(clean: string): ParsedLd {
     }
   }
 
-  const blockRe = /define\s+block\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\n\}/gi;
-  let bm: RegExpExecArray | null;
-  while ((bm = blockRe.exec(clean)) !== null) {
+  const extractBlocks = (startRe: RegExp): { name: string; body: string }[] => {
+    const out: { name: string; body: string }[] = [];
+    const re = new RegExp(startRe.source, 'gi');
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(clean)) !== null) {
+      const open = clean.indexOf('{', m.index);
+      if (open === -1) continue;
+      let depth = 0;
+      let j = open;
+      for (; j < clean.length; j++) {
+        if (clean[j] === '{') depth++;
+        else if (clean[j] === '}') { depth--; if (depth === 0) break; }
+      }
+      if (depth !== 0) continue;
+      out.push({ name: m[1], body: clean.slice(open + 1, j) });
+      re.lastIndex = j + 1;
+    }
+    return out;
+  };
+
+  for (const b of extractBlocks(/define\s+block\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/g)) {
     const inputs: string[] = [];
     const secRe = /section\s+[`'"]?([^\s`'"]+)[`'"]?/g;
     let sm: RegExpExecArray | null;
-    while ((sm = secRe.exec(bm[2])) !== null) inputs.push(sm[1]);
-    sections.push({ name: bm[1], flags: '', vmaRegion: '', lmaRegion: '', inputs, symbols: [] });
+    while ((sm = secRe.exec(b.body)) !== null) inputs.push(sm[1]);
+    sections.push({ name: b.name, flags: '', vmaRegion: '', lmaRegion: '', inputs, symbols: [] });
   }
 
-  const placeRe = /place\s+(?:in|at)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([\s\S]*?)\n\}/gi;
-  while ((bm = placeRe.exec(clean)) !== null) {
+  for (const p of extractBlocks(/place\s+(?:in|at)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{/g)) {
     const inputs: string[] = [];
     const itemRe = /(?:block|section)\s+[`'"]?([^\s`'"]+)[`'"]?/g;
     let sm: RegExpExecArray | null;
-    while ((sm = itemRe.exec(bm[2])) !== null) inputs.push(sm[1]);
-    sections.push({ name: 'place in ' + bm[1], flags: '', vmaRegion: bm[1], lmaRegion: '', inputs, symbols: [] });
+    while ((sm = itemRe.exec(p.body)) !== null) inputs.push(sm[1]);
+    sections.push({ name: 'place in ' + p.name, flags: '', vmaRegion: p.name, lmaRegion: '', inputs, symbols: [] });
   }
 
   return { regions, sections, symbols, asserts: [] };
