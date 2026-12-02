@@ -1,6 +1,6 @@
 import { ParsedLd } from './parser';
 
-export function getLdWebviewContent(parsed: ParsedLd, fileName: string, editable = true): string {
+export function getLdWebviewContent(parsed: ParsedLd & { mapUsage?: Record<string, number> }, fileName: string, editable = true): string {
   const payload = JSON.stringify({ fileName, ...parsed }).replace(/<\//g, '<\\/');
 
   return `<!DOCTYPE html>
@@ -225,7 +225,7 @@ function render() {
   html += '<div class="section-bar"><button data-toggleblk="sections" type="button">' + (collapsed.sections ? '&#9656; ' : '&#9662; ') + 'Output Sections (' + secs.length + ')</button>' +
     (editMode ? '<button class="primary" id="addSecBtn" type="button">+ Add Section</button>' : '') + '</div>';
   if (!collapsed.sections) {
-  html += '<table><thead><tr><th style="width:150px;">Section</th><th style="width:85px;">Flags</th><th style="width:100px;">VMA (&gt;)</th><th style="width:100px;">LMA (AT&gt;)</th><th>Input Patterns</th><th style="width:180px;">Symbols</th>' + (editMode ? '<th style="width:36px;"></th>' : '') + '</tr></thead><tbody>';
+  html += '<table><thead><tr><th style="width:150px;">Section</th><th style="width:85px;">Flags</th><th style="width:100px;">VMA (&gt;)</th><th style="width:100px;">LMA (AT&gt;)</th><th>Input Patterns</th>' + (DATA.mapUsage ? '<th class="num" style="width:90px;">Map size</th>' : '') + '<th style="width:180px;">Symbols</th>' + (editMode ? '<th style="width:36px;"></th>' : '') + '</tr></thead><tbody>';
   const regIdx = new Map(DATA.regions.map((r, i) => [r.name, i]));
   const regLink = (name) => {
     if (!name) return '-';
@@ -243,6 +243,7 @@ function render() {
         '<td class="mono">' + regLink(s.vmaRegion) + '</td>' +
         '<td class="mono muted">' + regLink(s.lmaRegion) + '</td>' +
         '<td>' + inps + '</td>' +
+        (DATA.mapUsage ? '<td class="num mono">' + (DATA.mapUsage[s.name] !== undefined ? DATA.mapUsage[s.name].toLocaleString() + ' B' : '-') + '</td>' : '') +
         '<td>' + syms + '</td>' +
       '</tr>';
     } else {

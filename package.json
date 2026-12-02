@@ -50,7 +50,9 @@
         "command": "ldscript.openAnalyzer",
         "title": "Open Linker Script Analyzer",
         "icon": "$(graph)"
-      }
+      },
+      { "command": "ldscript.setMapUsage", "title": "Set Linker Map for Usage Overlay" },
+      { "command": "ldscript.clearMapUsage", "title": "Clear Linker Map Usage Overlay" }
     ],
     "menus": {
       "editor/title": [

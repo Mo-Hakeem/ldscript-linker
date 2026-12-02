@@ -156,6 +156,24 @@ class LdHoverProvider implements vscode.HoverProvider {
 class LdViewProvider implements vscode.CustomTextEditorProvider {
   public static readonly viewType = 'ldscript.ldView';
 
+  constructor(private context: vscode.ExtensionContext) {}
+
+  private async loadMapUsage(): Promise<Record<string, number> | undefined> {
+    const mp = this.context.workspaceState.get<string>('ldscript.mapUsage');
+    if (!mp) return undefined;
+    try {
+      const raw = await vscode.workspace.fs.readFile(vscode.Uri.file(mp));
+      const usage: Record<string, number> = {};
+      for (const line of Buffer.from(raw).toString('utf8').split(/\r?\n/)) {
+        const m = /^\s*(\.[A-Za-z0-9_.*-]+)\s+0x[0-9a-fA-F]+\s+0x([0-9a-fA-F]+)\b/.exec(line);
+        if (m) usage[m[1]] = (usage[m[1]] || 0) + parseInt(m[2], 16);
+      }
+      return Object.keys(usage).length ? usage : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   public async resolveCustomTextEditor(
     document: vscode.TextDocument,
     webviewPanel: vscode.WebviewPanel,
@@ -165,7 +183,8 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
     const baseName = path.basename(document.uri.fsPath) || document.uri.fsPath;
 
     const initialParsed = parseLinkerScript(document.getText());
-    webviewPanel.webview.html = getLdWebviewContent(initialParsed, baseName, false);
+    const mapUsage = await this.loadMapUsage();
+    webviewPanel.webview.html = getLdWebviewContent({ ...initialParsed, mapUsage }, baseName, false);
 
     const msgSub = webviewPanel.webview.onDidReceiveMessage(async (msg) => {
       if (!msg || typeof msg !== 'object') return;
@@ -179,9 +198,11 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
     const changeSub = vscode.workspace.onDidChangeTextDocument((e) => {
       if (e.document.uri.toString() !== document.uri.toString()) return;
       const parsed = parseLinkerScript(document.getText());
-      void webviewPanel.webview.postMessage({
-        type: 'update',
-        payload: { fileName: baseName, ...parsed },
+      void this.loadMapUsage().then((mapUsage) => {
+        void webviewPanel.webview.postMessage({
+          type: 'update',
+          payload: { fileName: baseName, ...parsed, mapUsage },
+        });
       });
     });
 
@@ -255,7 +276,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidCloseTextDocument((d) => ldDiagnostics.delete(d.uri)),
     vscode.languages.registerDocumentSymbolProvider(selector, new LdSymbolProvider()),
     vscode.languages.registerHoverProvider(selector, new LdHoverProvider()),
-    vscode.window.registerCustomEditorProvider(LdViewProvider.viewType, new LdViewProvider(), {
+    vscode.window.registerCustomEditorProvider(LdViewProvider.viewType, new LdViewProvider(context), {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.commands.registerCommand('ldscript.openAnalyzer', async (uri?: vscode.Uri) => {
@@ -263,6 +284,17 @@ export function activate(context: vscode.ExtensionContext): void {
       if (target) {
         await vscode.commands.executeCommand('vscode.openWith', target, LdViewProvider.viewType);
       }
+    }),
+    vscode.commands.registerCommand('ldscript.setMapUsage', async () => {
+      const uris = await vscode.window.showOpenDialog({ canSelectMany: false, filters: { 'Linker map files': ['map'] } });
+      if (uris && uris[0]) {
+        await context.workspaceState.update('ldscript.mapUsage', uris[0].fsPath);
+        vscode.window.showInformationMessage('LinkMap usage map set: ' + uris[0].fsPath);
+      }
+    }),
+    vscode.commands.registerCommand('ldscript.clearMapUsage', async () => {
+      await context.workspaceState.update('ldscript.mapUsage', undefined);
+      vscode.window.showInformationMessage('LinkMap usage map cleared.');
     })
   );
 }
