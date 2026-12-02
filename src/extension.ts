@@ -192,9 +192,67 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
   }
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function computeLdDiagnostics(text: string): vscode.Diagnostic[] {
+  const diags: vscode.Diagnostic[] = [];
+  const lines = text.split(/\r?\n/);
+  const lineOf = (re: RegExp): number => {
+    for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) return i;
+    return 0;
+  };
+  const range = (line: number) => new vscode.Range(line, 0, line, lines[line] ? lines[line].length : 0);
+  const d = parseLinkerScript(text);
+
+  const seen = new Set<string>();
+  for (const r of d.regions) {
+    if (seen.has(r.name)) {
+      diags.push(new vscode.Diagnostic(range(lineOf(new RegExp('\\b' + escapeRegExp(r.name) + '\\b'))), `Duplicate MEMORY region '${r.name}'`, vscode.DiagnosticSeverity.Warning));
+    } else seen.add(r.name);
+    if (r.origin === undefined || r.length === undefined) {
+      diags.push(new vscode.Diagnostic(range(lineOf(new RegExp('\\b' + escapeRegExp(r.name) + '\\b'))), `Region '${r.name}' is missing ORIGIN or LENGTH`, vscode.DiagnosticSeverity.Warning));
+    }
+  }
+
+  const sized = d.regions.filter(r => r.origin !== undefined && r.length !== undefined).sort((a, b) => (a.origin ?? 0) - (b.origin ?? 0));
+  for (let i = 1; i < sized.length; i++) {
+    const p = sized[i - 1], c = sized[i];
+    if ((c.origin ?? 0) < (p.origin ?? 0) + (p.length ?? 0)) {
+      diags.push(new vscode.Diagnostic(range(lineOf(new RegExp('\\b' + escapeRegExp(c.name) + '\\b'))), `Region '${c.name}' overlaps '${p.name}'`, vscode.DiagnosticSeverity.Warning));
+    }
+  }
+
+  const names = new Set(d.regions.map(r => r.name));
+  for (const s of d.sections) {
+    for (const reg of [s.vmaRegion, s.lmaRegion]) {
+      if (reg && !names.has(reg)) {
+        const line = lineOf(new RegExp(escapeRegExp(s.name)));
+        diags.push(new vscode.Diagnostic(range(line), `Section '${s.name}' targets unknown region '${reg}'`, vscode.DiagnosticSeverity.Warning));
+      }
+    }
+  }
+
+  if (d.sections.length && !/\bKEEP\s*\(/.test(text)) {
+    diags.push(new vscode.Diagnostic(range(lineOf(/^\s*SECTIONS\b/)), 'No KEEP() found; interrupt/vector sections may be garbage-collected', vscode.DiagnosticSeverity.Information));
+  }
+  return diags;
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const selector: vscode.DocumentSelector = { language: 'ld' };
+  const ldDiagnostics = vscode.languages.createDiagnosticCollection('linkmap');
+  const updateLd = (doc: vscode.TextDocument) => {
+    if (doc.languageId !== 'ld') return;
+    ldDiagnostics.set(doc.uri, computeLdDiagnostics(doc.getText()));
+  };
+  for (const doc of vscode.workspace.textDocuments) updateLd(doc);
   context.subscriptions.push(
+    ldDiagnostics,
+    vscode.workspace.onDidOpenTextDocument(updateLd),
+    vscode.workspace.onDidChangeTextDocument((e) => updateLd(e.document)),
+    vscode.workspace.onDidCloseTextDocument((d) => ldDiagnostics.delete(d.uri)),
     vscode.languages.registerDocumentSymbolProvider(selector, new LdSymbolProvider()),
     vscode.languages.registerHoverProvider(selector, new LdHoverProvider()),
     vscode.window.registerCustomEditorProvider(LdViewProvider.viewType, new LdViewProvider(), {
