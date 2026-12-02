@@ -296,6 +296,31 @@ export function parseLinkerScript(text: string): ParsedLd {
       }
     } else if (inBlock === 'SECTIONS') {
       if (braceDepth === 1) {
+        // Single-line form: .name [(flags)] [addr] : [AT(addr)] { inputs } [> region] [AT> region]
+        const inlineM = /^(\.[A-Za-z0-9_.*-]+|\/DISCARD\/|[A-Za-z_][A-Za-z0-9_.$]*)\s*(?:\(([^)]*)\))?\s*(?:([^\s:{][^:{]*?)\s+)?:\s*(?:AT\s*\(([^)]*)\)\s*)?\{(.*)\}\s*(?:>\s*([A-Za-z_][A-Za-z0-9_]*))?\s*(?:AT\s*>\s*([A-Za-z_][A-Za-z0-9_]*))?/.exec(trimmed);
+        if (inlineM && trimmed.includes('}')) {
+          currentSec = {
+            name: inlineM[1],
+            flags: inlineM[2] ? inlineM[2].trim() : '',
+            vmaRegion: inlineM[6] || '',
+            lmaRegion: inlineM[7] || '',
+            vmaAddr: inlineM[3] ? inlineM[3].trim() : undefined,
+            lmaAddr: inlineM[4] ? inlineM[4].trim() : undefined,
+            inputs: [],
+            symbols: [],
+          };
+          sections.push(currentSec);
+          const inner = inlineM[5];
+          const symIM = /^(?:PROVIDE(?:_HIDDEN)?\s*\(\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(inner.trim());
+          if (symIM) {
+            currentSec.symbols.push(symIM[1]);
+          } else if (inner.includes('*(') || /\bKEEP\b/.test(inner) || inner.includes('. =') || inner.includes('.=')) {
+            currentSec.inputs.push(inner.trim());
+          }
+          if (braceDepth + openBraces - closeBraces <= 1) {
+            currentSec = null;
+          }
+        } else {
         const secM = /^(\.[A-Za-z0-9_.*-]+|\/DISCARD\/|[A-Za-z_][A-Za-z0-9_.$]*)\s*(?:\(([^)]*)\))?\s*(?:([^\s:][^:{]*?)\s+)?:\s*(?:AT\s*\(([^)]*)\))?(?:\s*>\s*([A-Za-z_][A-Za-z0-9_]*))?(?:\s*AT\s*>\s*([A-Za-z_][A-Za-z0-9_]*))?/.exec(trimmed);
         if (secM) {
           currentSec = {
@@ -314,6 +339,7 @@ export function parseLinkerScript(text: string): ParsedLd {
           if (assertM) {
             asserts.push({ condition: assertM[1], message: assertM[2] });
           }
+        }
         }
       } else if (braceDepth >= 2 && currentSec) {
         if (trimmed.startsWith('}')) {
