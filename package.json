@@ -38,7 +38,9 @@
           { "filenamePattern": "*.lds" },
           { "filenamePattern": "*.ldscript" },
           { "filenamePattern": "*.sct" },
-          { "filenamePattern": "*.icf" }
+          { "filenamePattern": "*.icf" },
+          { "filenamePattern": "*.ld.S" },
+          { "filenamePattern": "*.ld.s" }
         ],
         "priority": "option"
       }
@@ -72,7 +74,9 @@
           ".lds",
           ".ldscript",
           ".sct",
-          ".icf"
+          ".icf",
+          ".ld.S",
+          ".ld.s"
         ],
         "configuration": "./language-configuration.json"
       }

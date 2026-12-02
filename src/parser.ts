@@ -102,7 +102,8 @@ function evalSizeLiteral(raw: string): number | undefined {
 function stripBlockAndLineComments(text: string): string {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/\/\/.*$/gm, '');
+    .replace(/\/\/.*$/gm, '')
+    .replace(/^[ \t]*#[^\n]*/gm, '');
 }
 
 function parseKeilScatter(clean: string): ParsedLd {
