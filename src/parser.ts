@@ -12,6 +12,8 @@ export interface LdOutputSection {
   flags: string;
   vmaRegion: string;
   lmaRegion: string;
+  vmaAddr?: string;
+  lmaAddr?: string;
   inputs: string[];
   symbols: string[];
 }
@@ -293,13 +295,15 @@ export function parseLinkerScript(text: string): ParsedLd {
       }
     } else if (inBlock === 'SECTIONS') {
       if (braceDepth === 1) {
-        const secM = /^(\.[A-Za-z0-9_.*-]+|\/DISCARD\/|[A-Za-z_][A-Za-z0-9_.$]*)\s*(?:\(([^)]*)\))?\s*:/.exec(trimmed);
+        const secM = /^(\.[A-Za-z0-9_.*-]+|\/DISCARD\/|[A-Za-z_][A-Za-z0-9_.$]*)\s*(?:\(([^)]*)\))?\s*(?:([^\s:][^:{]*?)\s+)?:\s*(?:AT\s*\(([^)]*)\))?(?:\s*>\s*([A-Za-z_][A-Za-z0-9_]*))?(?:\s*AT\s*>\s*([A-Za-z_][A-Za-z0-9_]*))?/.exec(trimmed);
         if (secM) {
           currentSec = {
             name: secM[1],
             flags: secM[2] ? secM[2].trim() : '',
-            vmaRegion: '',
-            lmaRegion: '',
+            vmaRegion: secM[5] || '',
+            lmaRegion: secM[6] || '',
+            vmaAddr: secM[3] ? secM[3].trim() : undefined,
+            lmaAddr: secM[4] ? secM[4].trim() : undefined,
             inputs: [],
             symbols: [],
           };
@@ -373,7 +377,9 @@ export function serializeLinkerScript(d: ParsedLd): string {
     lines.push('{');
     for (const s of d.sections) {
       const flg = s.flags ? ` (${s.flags})` : '';
-      lines.push(`  ${s.name}${flg} :`);
+      const vmaAddr = s.vmaAddr ? ` ${s.vmaAddr}` : '';
+      const lmaAddr = s.lmaAddr ? ` AT(${s.lmaAddr})` : '';
+      lines.push(`  ${s.name}${flg}${vmaAddr} :${lmaAddr}`);
       lines.push('  {');
       for (const inp of s.inputs) {
         lines.push(`    ${inp}`);
