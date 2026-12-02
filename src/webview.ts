@@ -196,7 +196,7 @@ function render() {
     html += '<div class="cards">';
   for (const { r, idx } of regions) {
     if (!editMode) {
-      html += '<div class="card">' +
+      html += '<div class="card" id="regcard-' + idx + '">' +
         '<div class="card-head"><span class="sec-name mono" style="font-size:13px;">' + esc(r.name) + '</span>' +
         '<span class="muted mono">' + esc(r.attributes || '-') + '</span></div>' +
         '<div class="muted mono">Origin: <span class="copyable" data-copy="' + esc(r.originRaw) + '" style="color:var(--vscode-textLink-foreground,#569cd6);">' + esc(r.originRaw) + '</span></div>' +
@@ -226,6 +226,13 @@ function render() {
     (editMode ? '<button class="primary" id="addSecBtn" type="button">+ Add Section</button>' : '') + '</div>';
   if (!collapsed.sections) {
   html += '<table><thead><tr><th style="width:150px;">Section</th><th style="width:85px;">Flags</th><th style="width:100px;">VMA (&gt;)</th><th style="width:100px;">LMA (AT&gt;)</th><th>Input Patterns</th><th style="width:180px;">Symbols</th>' + (editMode ? '<th style="width:36px;"></th>' : '') + '</tr></thead><tbody>';
+  const regIdx = new Map(DATA.regions.map((r, i) => [r.name, i]));
+  const regLink = (name) => {
+    if (!name) return '-';
+    const i = regIdx.get(name);
+    if (i === undefined) return esc(name);
+    return '<span class="goto-reg" data-ridx="' + i + '" style="cursor:pointer;color:var(--vscode-textLink-foreground,#569cd6);text-decoration:underline dotted;">' + esc(name) + '</span>';
+  };
   for (const { s, idx } of secs) {
     if (!editMode) {
       const inps = s.inputs.map(x => '<div class="mono muted">' + esc(x) + '</div>').join('') || '<span class="muted">-</span>';
@@ -233,8 +240,8 @@ function render() {
       html += '<tr>' +
         '<td class="mono sec-name">' + esc(s.name) + '</td>' +
         '<td class="mono muted">' + esc(s.flags || '-') + '</td>' +
-        '<td class="mono">' + esc(s.vmaRegion || '-') + '</td>' +
-        '<td class="mono muted">' + esc(s.lmaRegion || '-') + '</td>' +
+        '<td class="mono">' + regLink(s.vmaRegion) + '</td>' +
+        '<td class="mono muted">' + regLink(s.lmaRegion) + '</td>' +
         '<td>' + inps + '</td>' +
         '<td>' + syms + '</td>' +
       '</tr>';
@@ -346,6 +353,16 @@ contentEl.addEventListener('click', (e) => {
   const cp = e.target.closest('[data-copy]');
   if (cp) {
     copyText(cp.dataset.copy);
+    return;
+  }
+  const gr = e.target.closest('.goto-reg');
+  if (gr) {
+    const el = document.getElementById('regcard-' + gr.dataset.ridx);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.style.outline = '2px solid #569cd6';
+      setTimeout(() => { el.style.outline = ''; }, 1200);
+    }
     return;
   }
   const tb = e.target.closest('[data-toggleblk]');
