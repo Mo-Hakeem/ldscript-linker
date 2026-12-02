@@ -92,6 +92,8 @@ export function getLdWebviewContent(parsed: ParsedLd, fileName: string, editable
     border-radius: 3px; font-size: 11px; opacity: 0; pointer-events: none; transition: opacity 0.15s;
   }
   #toast.show { opacity: 1; }
+  .mem-map { position:relative; height:34px; border:1px solid var(--vscode-panel-border,#3c3c3c); border-radius:4px; margin:8px 0 12px; overflow:hidden; background:rgba(128,128,128,0.06); }
+  .mem-region { position:absolute; top:2px; bottom:2px; border-radius:2px; font-size:9px; color:#fff; display:flex; align-items:center; justify-content:center; overflow:hidden; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -172,6 +174,19 @@ function render() {
   }
   if (overlaps.length) {
     html += '<div class="warn-banner mono">Memory Overlap Detected: ' + esc(overlaps.join('; ')) + '</div>';
+  }
+
+  if (numRegs.length) {
+    const min = Math.min.apply(null, numRegs.map(r => r.start));
+    const max = Math.max.apply(null, numRegs.map(r => r.end));
+    const span = Math.max(1, max - min);
+    const palette = ['#4ec9b0','#ce9178','#569cd6','#dcdcaa','#c586c0','#f48771','#6a9955','#d16969'];
+    const bars = numRegs.map((r, i) => {
+      const left = (r.start - min) / span * 100;
+      const width = Math.max(0.5, (r.end - r.start) / span * 100);
+      return '<div class="mem-region" style="left:' + left.toFixed(2) + '%;width:' + width.toFixed(2) + '%;background:' + palette[i % palette.length] + ';" title="' + esc(r.name) + ' 0x' + r.start.toString(16) + ' - 0x' + r.end.toString(16) + '">' + (width > 8 ? esc(r.name) : '') + '</div>';
+    }).join('');
+    html += '<div class="mem-map">' + bars + '</div>';
   }
 
   const regions = DATA.regions.map((r, idx) => ({ r, idx })).filter(({ r }) => !q || r.name.toLowerCase().includes(q));
