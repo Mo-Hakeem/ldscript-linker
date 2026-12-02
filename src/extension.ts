@@ -166,7 +166,11 @@ class LdViewProvider implements vscode.CustomTextEditorProvider {
       const usage: Record<string, number> = {};
       for (const line of Buffer.from(raw).toString('utf8').split(/\r?\n/)) {
         const m = /^\s*(\.[A-Za-z0-9_.*-]+)\s+0x[0-9a-fA-F]+\s+0x([0-9a-fA-F]+)\b/.exec(line);
-        if (m) usage[m[1]] = (usage[m[1]] || 0) + parseInt(m[2], 16);
+        if (!m) continue;
+        // Skip input-section contribution lines (they end with an object/archive file)
+        // so output-section sizes aren't double-counted.
+        if (/\.(o|obj|a|lib|out)\b|\(/.test(line.slice(m[0].length))) continue;
+        usage[m[1]] = (usage[m[1]] || 0) + parseInt(m[2], 16);
       }
       return Object.keys(usage).length ? usage : undefined;
     } catch {
